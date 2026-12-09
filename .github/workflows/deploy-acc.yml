@@ -1,0 +1,81 @@
+name: Deploy ACC
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-acc
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ACC
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          s = Path('index.html').read_text()
+
+          s = re.sub(
+              r"const s=createClient\([^;]+\);",
+              "const s=createClient('https://myhwpjdvwwtxzdawvouo.supabase.co','sb_publishable_F8x5QSpwd-Cj8Txx8tmVGg_bGtGGg0a');",
+              s
+          )
+
+          s = s.replace(
+              'https://felict82.github.io/felict-learning/',
+              'https://felict82.github.io/felict-learning-test/'
+          )
+
+          s = s.replace(
+              'english-flashcards-v5-',
+              'acc-english-flashcards-v5-'
+          )
+
+          s = s.replace(
+              'english-flashcards-v4-history',
+              'acc-english-flashcards-v4-history'
+          )
+
+          s = re.sub(
+              r"const VERSION='([^']+)'",
+              lambda m: "const VERSION='"+m.group(1)+"-acc'",
+              s
+          )
+
+          s = re.sub(
+              r'<body[^>]*>',
+              lambda m: m.group(0) +
+              '<div style="background:#f59e0b;color:#171717;text-align:center;padding:12px;font-weight:bold">ACCEPTATIEOMGEVING – TESTGEGEVENS</div>',
+              s,
+              count=1
+          )
+
+          assert 'tisasrjiwxmvdghyvzhj' not in s
+          assert 'myhwpjdvwwtxzdawvouo' in s
+
+          Path('/tmp/acc-index.html').write_text(s)
+          PY
+
+      - name: Publish ACC
+        env:
+          GH_TOKEN: ${{ secrets.ACC_DEPLOY_TOKEN }}
+        run: |
+          set -eu
+          repo=Felict82/felict-learning-test
+          sha=$(gh api repos/$repo/contents/index.html --jq .sha)
+          gh api --method PUT repos/$repo/contents/index.html \
+            -f message="Automated ACC deployment" \
+            -f branch="main" \
+            -f sha="$sha" \
+            -f content="$(base64 -w0 /tmp/acc-index.html)"
